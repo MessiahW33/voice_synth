@@ -15,11 +15,14 @@ public class FormantInterpolator extends Unit
 
     
     public static final int NUM_FORMANTS = 4;
+    static final double SMOOTHING = 0.08;
 
     
     
     Constant[] freqOutputs = new Constant[NUM_FORMANTS];
     Constant[] bwOutputs = new Constant[NUM_FORMANTS];
+    double[] smoothedFreqHz = new double[NUM_FORMANTS];
+    double[] smoothedBwHz = new double[NUM_FORMANTS];
 
     public Unit getFreqOutput(int formant) { return freqOutputs[formant]; }
     public Unit getBWOutput(int formant) { return bwOutputs[formant]; }
@@ -69,6 +72,8 @@ public class FormantInterpolator extends Unit
             {
             freqOutputs[i] = new Constant(hzToValue(500));
             bwOutputs[i] = new Constant(hzToValue(80));
+            smoothedFreqHz[i] = 500;
+            smoothedBwHz[i] = 80;
             }
         }
 
@@ -119,10 +124,12 @@ public class FormantInterpolator extends Unit
 
         for (int i = 0; i < NUM_FORMANTS; i++)
             {
-            double freq = interpolate(VOWEL_FREQ, height, frontness, i);
-            double bw = interpolate(VOWEL_BW, height, frontness, i);
-            freqOutputs[i].setValue(hzToValue(freq));
-            bwOutputs[i].setValue(hzToValue(bw));
+            double targetFreq = interpolate(VOWEL_FREQ, height, frontness, i);
+            double targetBw = interpolate(VOWEL_BW, height, frontness, i);
+            smoothedFreqHz[i] += (targetFreq - smoothedFreqHz[i]) * SMOOTHING;
+            smoothedBwHz[i] += (targetBw - smoothedBwHz[i]) * SMOOTHING;
+            freqOutputs[i].setValue(hzToValue(smoothedFreqHz[i]));
+            bwOutputs[i].setValue(hzToValue(smoothedBwHz[i]));
             }
 
         

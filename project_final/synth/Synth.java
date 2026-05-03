@@ -1,6 +1,6 @@
 package synth;
 
-
+// Copyright 2018 by George Mason University
 
 
 import javax.sound.sampled.*;
@@ -9,38 +9,55 @@ import java.util.Random;
 import javax.swing.*;
 import java.awt.*;
 
-
+/**
+   The Synthesizer unit.  In setup(), you create the various units, in order, and add them to the synth.
+   Call setOuput() to specify which unit has its output handed to audio.  
+   Then Synth calls updateValue() on each in turn and generates sound. 
+*/
 
 public class Synth 
     {
+/*
+ * DO NOT EDIT THIS SECTION BELOW (SEE BOTTOM OF FILES FOR WHERE TO UPDATE)
+ * ==============================
+ * VVVVVVVVVVVVVVVVVVVVVVVVVVVVVV
+ **/
 
 
 
-
-    
+    /**
+     * Size of the Java SourceDataLine audio buffer.
+     * Larger and we have more latency.  Smaller and the system can't handle it.
+     * It appears &geq 1024 is required on the Mac for 44100 KHz
+     */
     public static final int BATCH_SIZE = 32;
     Midi midi;
-    
+    // The current Ouptut Mixer
     javax.sound.sampled.Mixer.Info mixer;
-    
+    // The current Input Mixer
     javax.sound.sampled.Mixer.Info input;
-    
+    // The Audio Format
     AudioFormat audioFormat;
-    
+    // The audio output
     SourceDataLine sdl;
-    
+    // The audio input
     TargetDataLine tdl;
-    
+    // current write position in buffer
     int buffpos = 0;
-    
+    // Audio buffer, which the audio output drains.
     byte[] audioBuffer = new byte[BATCH_SIZE];
-    
+    /*
+      Random Number Generation
+
+      Each Sound has its own random number generator.
+      You can get a new, more or less statistically  independent generator from this method.
+    */
     Object randomLock = new Object[0];
     long randomSeed;
     protected Random rnd = getNewRandom();
     protected ArrayList<Unit> units = new ArrayList<Unit>();
     Unit outputUnit = null;
-    
+    // Global tickcount
     long tickCount = 0;
 
     public Synth() 
@@ -173,13 +190,17 @@ public class Synth
             }
         }
 
-    
+    /**
+     * Returns the currently used Mixer
+     */
     public javax.sound.sampled.Mixer.Info getMixer() 
         {
         return mixer;
         }
 
-    
+    /**
+     * Sets the currently used Mixer
+     */
     public void setMixer(javax.sound.sampled.Mixer.Info mixer) 
         {
         try 
@@ -206,7 +227,9 @@ public class Synth
             }
         }
 
-    
+    /**
+     * Sets the currently used Mixer
+     */
     public void setInput(javax.sound.sampled.Mixer.Info input) 
         {
         try 
@@ -233,7 +256,9 @@ public class Synth
             }
         }
 
-    
+    /**
+     * Returns the available mixers which support the given audio format.
+     */
     public javax.sound.sampled.Mixer.Info[] getSupportedInputs() 
         {
         DataLine.Info lineInfo = new DataLine.Info(TargetDataLine.class, audioFormat);
@@ -259,7 +284,9 @@ public class Synth
         return options;
         }
 
-    
+    /**
+     * Returns the available mixers which support the given audio format.
+     */
     public javax.sound.sampled.Mixer.Info[] getSupportedMixers() 
         {
         DataLine.Info lineInfo = new DataLine.Info(SourceDataLine.class, audioFormat);
@@ -290,12 +317,14 @@ public class Synth
         {
         synchronized (randomLock) 
             {
-            randomSeed += RANDOM_INCREASE;  
+            randomSeed += RANDOM_INCREASE;  // or whatever
             return new Random(randomSeed);
             }
         }
 
-    
+    /**
+     * Sample ranges from 0 to 1
+     */
     public void emitSample(double d) 
         {
         int val = 0;
@@ -326,32 +355,31 @@ public class Synth
             }
         while (true) 
             {
-            try {
                 for (Unit m : this.units) 
                     {
                     m.doUpdate(tickCount);
                     }
                 emitSample(this.outputUnit.getValue());
                 tickCount++;
-            } catch (Exception e) {
-                System.err.println("CRASH in Audio Thread at tick " + tickCount);
-                e.printStackTrace();
-                
-                try { Thread.sleep(100); } catch (Exception ignored) {} 
-            }
             }
         }
 
-    
+    /**
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       ==============================
+       DO NOT EDIT THIS SECTION ABOVE
+    **/
 
 
-    
+    /** ADJUST THIS VALUE IF YOU GET A LOT OF GLITCHY SOUND */
     public static int numSamples = 2048;
 
-    
+    // DON'T ADJUST THIS VALUE
     static int bufferSize = numSamples * 2;
 
-    
+    /**
+     * MAKE YOUR EDITS TO THIS METHOD
+     **/
     public void setup() 
         {
         }
