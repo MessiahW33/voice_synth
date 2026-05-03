@@ -30,8 +30,37 @@ public class ProjectFinal extends Synth
         outerBox.add(sourceBox);
 
         
-        Blit sourceOsc = new Blit();
-        sourceOsc.setFrequencyUnit(midi);
+        Dial breathDial = new Dial(0.12);
+        sourceBox.add(breathDial.getLabelledDial("Breath"));
+        units.add(breathDial.getUnit());
+
+        Dial brightnessDial = new Dial(0.35);
+        sourceBox.add(brightnessDial.getLabelledDial("Brightness"));
+        units.add(brightnessDial.getUnit());
+
+        Dial vibratoRateDial = new Dial(0.2);
+        sourceBox.add(vibratoRateDial.getLabelledDial("Vibrato Rate"));
+        units.add(vibratoRateDial.getUnit());
+
+        Dial vibratoDepthDial = new Dial(0.018);
+        sourceBox.add(vibratoDepthDial.getLabelledDial("Vibrato Depth"));
+        units.add(vibratoDepthDial.getUnit());
+
+        Dial driftDial = new Dial(0.004);
+        sourceBox.add(driftDial.getLabelledDial("Pitch Drift"));
+        units.add(driftDial.getUnit());
+
+        HumanPitch humanPitch = new HumanPitch();
+        humanPitch.setBaseFrequency(midi);
+        humanPitch.setVibratoRate(vibratoRateDial.getUnit());
+        humanPitch.setVibratoDepth(vibratoDepthDial.getUnit());
+        humanPitch.setDriftDepth(driftDial.getUnit());
+        units.add(humanPitch);
+
+        HumanVoiceSource sourceOsc = new HumanVoiceSource();
+        sourceOsc.setFrequencyUnit(humanPitch);
+        sourceOsc.setBreathUnit(breathDial.getUnit());
+        sourceOsc.setBrightnessUnit(brightnessDial.getUnit());
         units.add(sourceOsc);
 
         
@@ -39,10 +68,16 @@ public class ProjectFinal extends Synth
         sourceBox.add(sourceGainDial.getLabelledDial("Source Gain"));
         units.add(sourceGainDial.getUnit());
 
+        // Boost the gain dial to compensate for parallel BPF energy loss.
+        Mul sourceBoost = new Mul();
+        sourceBoost.setInput(sourceGainDial.getUnit());
+        sourceBoost.setMultiplier(new Constant(3.0));
+        units.add(sourceBoost);
+
         
         Amplifier sourceAmp = new Amplifier();
         sourceAmp.setInput(sourceOsc);
-        sourceAmp.setAmplitudeUnit(sourceGainDial.getUnit());
+        sourceAmp.setAmplitudeUnit(sourceBoost);
         units.add(sourceAmp);
 
         
@@ -102,17 +137,62 @@ public class ProjectFinal extends Synth
         
         
         Resonator[] resonators = new Resonator[FormantInterpolator.NUM_FORMANTS];
-        Unit lastInput = sourceAmp;
+        Dial[] formantGainDials = new Dial[FormantInterpolator.NUM_FORMANTS];
+        double[] defaultGains = {1.1, 0.95, 0.55, 0.35};
+        Unit[] formantFreqUnits = new Unit[FormantInterpolator.NUM_FORMANTS];
+        Unit[] formantBwUnits = new Unit[FormantInterpolator.NUM_FORMANTS];
         
         for (int i = 0; i < FormantInterpolator.NUM_FORMANTS; i++)
             {
             resonators[i] = new Resonator();
-            resonators[i].setInput(lastInput);
+            resonators[i].setInput(sourceAmp);
             resonators[i].setFrequencyUnit(interp.getFreqOutput(i));
             resonators[i].setBandwidthUnit(interp.getBWOutput(i));
             units.add(resonators[i]);
-            lastInput = resonators[i];
+            formantFreqUnits[i] = interp.getFreqOutput(i);
+            formantBwUnits[i] = interp.getBWOutput(i);
+            
+            formantGainDials[i] = new Dial(defaultGains[i]);
+            formantBox.add(formantGainDials[i].getLabelledDial("F" + (i + 1) + " Gain"));
+            units.add(formantGainDials[i].getUnit());
             }
+
+        Unit[] resonatorUnits = new Unit[resonators.length];
+        Unit[] gainUnits = new Unit[resonators.length];
+        for (int i = 0; i < resonators.length; i++)
+            {
+            resonatorUnits[i] = resonators[i];
+            gainUnits[i] = formantGainDials[i].getUnit();
+            }
+
+        HarmonicCompensator harmonicComp = new HarmonicCompensator();
+        harmonicComp.setFrequencyUnit(midi);
+        harmonicComp.setBrightnessUnit(brightnessDial.getUnit());
+        harmonicComp.setFormantFrequencyUnits(formantFreqUnits);
+        harmonicComp.setFormantBandwidthUnits(formantBwUnits);
+        harmonicComp.setFormantGainUnits(gainUnits);
+        harmonicComp.setReferenceHz(220.0);
+        harmonicComp.setMinGain(0.45);
+        harmonicComp.setMaxGain(2.6);
+        harmonicComp.setSmoothing(0.08);
+        units.add(harmonicComp);
+        sourceBoost.setScale(harmonicComp);
+
+        Mixer formantMixer = new Mixer(resonatorUnits, gainUnits);
+        units.add(formantMixer);
+
+        DCBlocker dcBlocker = new DCBlocker();
+        dcBlocker.setInput(formantMixer);
+        dcBlocker.setPole(0.995);
+        units.add(dcBlocker);
+
+        AutoLeveler autoLeveler = new AutoLeveler();
+        autoLeveler.setInput(dcBlocker);
+        autoLeveler.setTargetLevel(0.07);
+        autoLeveler.setFloorLevel(0.0001);
+        autoLeveler.setMinGain(0.65);
+        autoLeveler.setMaxGain(1.4);
+        units.add(autoLeveler);
 
         
         Box outBox = Box.createVerticalBox();
@@ -145,7 +225,7 @@ public class ProjectFinal extends Synth
         units.add(relDial.getUnit());
 
         
-        Dial masterGainDial = new Dial(0.8);
+        Dial masterGainDial = new Dial(0.35);
         outBox.add(masterGainDial.getLabelledDial("Master Gain"));
         units.add(masterGainDial.getUnit());
 
@@ -156,7 +236,7 @@ public class ProjectFinal extends Synth
         units.add(adsrGain);
 
         Amplifier masterAmp = new Amplifier();
-        masterAmp.setInput(lastInput);
+        masterAmp.setInput(autoLeveler);
         masterAmp.setAmplitudeUnit(adsrGain);
         units.add(masterAmp);
 
